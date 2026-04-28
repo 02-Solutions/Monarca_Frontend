@@ -1,9 +1,10 @@
-/*
- * DynamicTable component that renders a table with dynamic rows and columns.
-
- * Last edit: April 29, 2025
- * Authors: José Manuel García Zumaya
+/**
+ * DynamicTable.tsx
+ * 
+ * Dynamic table component with editable rows and columns for refunds.
+ * Supports custom cell rendering and row management.
  */
+
 import React, { useState, ReactNode } from "react";
 
 // Define a type for all possible cell values including File objects
@@ -16,12 +17,12 @@ export type CellValueType =
   | ReactNode
   | File;
 
-/*
- * Column interface SCHEMA to define the structure of each column in the table.
- * key: The key in the data object that corresponds to this column.
- * header: The header text to display for this column.
- * defaultValue: The default value to display in the cell or inside the component.
- * renderCell: A function that helps to render custom components inside the cell.
+/**
+ * Column interface schema to define the structure of each column in the table.
+ * @property key - The key in the data object that corresponds to this column
+ * @property header - The header text to display for this column
+ * @property defaultValue - The default value to display in the cell
+ * @property renderCell - Function to render custom components inside the cell
  */
 export interface Column {
   key: string;
@@ -31,7 +32,8 @@ export interface Column {
     value: CellValueType,
     handleFieldChange: (newValue: CellValueType) => void,
     rowIndex?: number,
-    cellIndex?: number
+    cellIndex?: number,
+    patchRow?: (fields: Partial<TableRow>) => void
   ) => React.ReactNode;
 }
 /*
@@ -48,6 +50,7 @@ export interface DynamicTableProps {
   onDataChange?: (data: any[]) => void;
   expandedRows?: number[];
   renderExpandedRow?: (index: number) => React.ReactNode;
+  showRowNumbers?: boolean;
 }
 
 const DynamicTable: React.FC<DynamicTableProps> = ({
@@ -56,6 +59,7 @@ const DynamicTable: React.FC<DynamicTableProps> = ({
   onDataChange,
   expandedRows = [],
   renderExpandedRow,
+  showRowNumbers = false,
 }) => {
   /*
    * State to manage the table data.
@@ -74,18 +78,32 @@ const DynamicTable: React.FC<DynamicTableProps> = ({
     columnKey: string,
     newValue: CellValueType
   ): void => {
-    const updatedData = [...tableData];
+    setTableData((prev) => {
+      const updatedData = [...prev];
+      updatedData[rowIndex] = {
+        ...updatedData[rowIndex],
+        [columnKey]: newValue,
+      };
+      if (onDataChange) {
+        onDataChange(updatedData);
+      }
+      return updatedData;
+    });
+  };
 
-    updatedData[rowIndex] = {
-      ...updatedData[rowIndex],
-      [columnKey]: newValue,
-    };
-
-    setTableData(updatedData);
-
-    if (onDataChange) {
-      onDataChange(updatedData);
-    }
+  /** Uses functional updates so async callers (e.g. CFDI preview) never merge into stale rows and drop File fields. */
+  const patchRowFields = (rowIndex: number, partial: Partial<TableRow>): void => {
+    setTableData((prev) => {
+      const updatedData = [...prev];
+      updatedData[rowIndex] = {
+        ...updatedData[rowIndex],
+        ...partial,
+      };
+      if (onDataChange) {
+        onDataChange(updatedData);
+      }
+      return updatedData;
+    });
   };
 
   const addItem = () => {
@@ -126,11 +144,14 @@ const DynamicTable: React.FC<DynamicTableProps> = ({
         <table className="w-full text-sm text-left rtl:text-right text-gray-500 dark:text-gray-400 border-separate border-spacing-y-2">
           <thead>
             <tr className="text-xs text-white uppercase bg-[#0a2c6d]">
+              {showRowNumbers && (
+                <th className="px-4 py-2 text-center rounded-l-lg">Fila</th>
+              )}
               {columns.map((column, index) => (
                 <th
                   key={index}
                   className={`px-4 py-2 text-center ${
-                    index === 0 ? "rounded-l-lg" : ""
+                    index === 0 && !showRowNumbers ? "rounded-l-lg" : ""
                   } ${index === columns.length - 1 ? "rounded-r-lg" : ""}`}
                 >
                   {column.header}
@@ -142,11 +163,16 @@ const DynamicTable: React.FC<DynamicTableProps> = ({
             {tableData.map((row, rowIndex) => (
               <React.Fragment key={rowIndex}>
                 <tr className="bg-[#4C6997] text-white text-center">
+                  {showRowNumbers && (
+                    <td className="px-4 py-3 rounded-l-lg font-semibold">
+                      {rowIndex + 1}
+                    </td>
+                  )}
                   {columns.map((column, cellIndex) => (
                     <td
                       key={cellIndex}
                       className={`px-4 py-3 ${
-                        cellIndex === 0 ? "rounded-l-lg" : ""
+                        cellIndex === 0 && !showRowNumbers ? "rounded-l-lg" : ""
                       } ${
                         cellIndex === columns.length - 1 ? "rounded-r-lg" : ""
                       }`}
@@ -171,7 +197,8 @@ const DynamicTable: React.FC<DynamicTableProps> = ({
                                   newValue
                                 ),
                               rowIndex,
-                              cellIndex
+                              cellIndex,
+                              (fields) => patchRowFields(rowIndex, fields)
                             )
                           : renderCellContent(row[column.key])
                       }
@@ -206,3 +233,10 @@ const DynamicTable: React.FC<DynamicTableProps> = ({
 };
 
 export default DynamicTable;
+
+/*
+Modification History:
+
+- 2025-04-29 | José Manuel García Zumaya | Initial creation.
+- 2026-02-26 | Santiago Arista | Added file description, JSDoc documentation, and translated text to English.
+*/

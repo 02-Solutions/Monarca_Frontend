@@ -9,30 +9,18 @@ import { getRequest } from "../../utils/apiService";
 import formatDate from "../../utils/formatDate";
 import { Permission, useAuth } from "../../hooks/auth/authContext";
 import RefreshButton from "../../components/RefreshButton";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import Button from "../../components/Refunds/Button";
 import GoBack from "../../components/GoBack";
 import { Tutorial } from "../../components/Tutorial";
 import { useApp } from "../../hooks/app/appContext";
+import { toast } from "react-toastify";
 
-//Interface for travel records data
-//interface TravelRecord {
-//id: string;
-//title: string;
-//travelDate: string;
-//destination: string;
-//requestDate: string;
-//}
-// // Interface for travel records data
-// interface TravelRecord {
-//   id: string;
-//   title: string;
-//   travelDate: string;
-//   destination: string;
-//   requestDate: string;
-// }
-
-
+/**
+ * Renders a styled status badge based on the request status.
+ * @param {string} status - The current status of the travel request.
+ * @returns {JSX.Element} A styled span element with the translated status text.
+ */
 const renderStatus = (status: string) => {
   let statusText = "";
   let styles = "";
@@ -82,19 +70,51 @@ const renderStatus = (status: string) => {
       styles = "text-white bg-[#6c757d]";
     }
     return (
-      <span className={`text-xs p-1 rounded-sm ${styles}`}>
+      <span className={`text-[10px] sm:text-xs p-1 rounded-sm whitespace-nowrap ${styles}`}>
         {statusText}
       </span>
     )
 }
 
+/**
+ * Historial component - Displays a paginated table of travel
+ * history records. Fetches data based on user permissions and
+ * renders status, dates, and action buttons for each record.
+ * @returns {JSX.Element} The travel history page layout.
+ */
 export const Historial = () => {
-  // State to store selected travel record details
-  // const [selectedTravel, setSelectedTravel] = useState<TravelRecord | null>(null);
   const [dataWithActions, setDataWithActions] = useState([]);
   const { authState } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { handleVisitPage, tutorial, setTutorial } = useApp();
+
+  const scope = searchParams.get("scope");
+  const isApproverHistoryView =
+    scope === "approver" ||
+    (authState.userPermissions.includes("approve_request" as Permission) &&
+      authState.userPermissions.includes(
+        "view_assigned_requests_readonly" as Permission
+      ) &&
+      !authState.userPermissions.includes("create_request" as Permission));
+  const isSoiTripsToRegisterView =
+    scope === "soi-trips" ||
+    (authState.userPermissions.includes("check_budgets" as Permission) &&
+      !authState.userPermissions.includes("create_request" as Permission) &&
+      !isApproverHistoryView);
+  const isTravelAgentReservedHistoryView =
+    scope === "travel-agent" ||
+    (authState.userPermissions.includes("submit_reservations" as Permission) &&
+      authState.userPermissions.includes("view_assigned_requests_readonly" as Permission) &&
+      !authState.userPermissions.includes("create_request" as Permission) &&
+      !isApproverHistoryView);
+  const pageTitle = isSoiTripsToRegisterView
+    ? "Viajes por registrar"
+    : isApproverHistoryView
+      ? "Historial"
+      : isTravelAgentReservedHistoryView
+        ? "Historial"
+        : "Historial de viajes";
 
   // Fetch travel records data from API
   useEffect(() => {
@@ -112,7 +132,7 @@ export const Historial = () => {
         }
         if(authState.userPermissions.includes("submit_reservations" as Permission)) {
           const travelAgentsIds = response.map((request: any) => request.travel_agency.users.map((user: any) => user.id)).flat();
-          response = response.filter((record: any) => !["Pending Review", "Denied", "Cancelled", "Changes Needed", "Pending Reservations"].includes(record.status) && travelAgentsIds.includes(authState.userId));
+          response = response.filter((record: any) => !["Pending Review", "Denied", "Cancelled", "Changes Needed", "Pending Accounting Approval"].includes(record.status) && travelAgentsIds.includes(authState.userId));
         }
         if(authState.userPermissions.includes("check_budgets" as Permission)) {
           response = response.filter((record: any) => ["Pending Accounting Approval"].includes(record.status) && record.id_SOI === authState.userId);
@@ -127,7 +147,7 @@ export const Historial = () => {
           index,
           action: (
             <Button
-              className="bg-[var(--white)] text-[var(--blue)] p-1 rounded-sm"
+              className="bg-[var(--white)] text-[var(--blue)] px-2 py-1 text-xs sm:text-sm rounded-sm hover:bg-gray-100 transition-colors"
               label="Ver detalles"
               id={`details-${index}`}
               driver-id="details"
@@ -137,17 +157,9 @@ export const Historial = () => {
             />
           ),
         })));
-        //   action: record.status == "Changes Needed" && (
-        //     <Button
-        //       label="Editar"
-        //       onClickFunction={() => {
-        //         navigate(`/requests/${record.id}/edit`);
-        //       }}
-        //     />
-        //   ),
-        // })));
       } catch (error) {
         console.error("Error fetching travel records:", error);
+        toast.error("Error al obtener el historial de viajes.");
       }
     };
 
@@ -169,7 +181,7 @@ export const Historial = () => {
     }, []);
 
   // Columns schema for travel history table
-  const columnsSchema = [
+  const COLUMNS_SCHEMA = [
     { key: "status", header: "Estado" },
     { key: "title", header: "Viaje" },
     { key: "motive", header: "Motivo" },
@@ -182,23 +194,35 @@ export const Historial = () => {
   return (
     <>
     <Tutorial page="history" run={tutorial}>
+      <div className="flex-1 max-w-full">
         <GoBack />
-        <div className="max-w-full p-6 bg-[#eaeced] rounded-lg shadow-xl">
+        <div className="p-4 sm:p-6 bg-[#eaeced] rounded-lg shadow-xl overflow-hidden">
           <div className="flex items-center justify-between mb-4">
-              <h2 className="text-2xl font-bold text-[#0a2c6d] mb-4">
-                Historial de viajes
+              <h2 className="text-xl sm:text-2xl font-bold text-[#0a2c6d]">
+                {pageTitle}
               </h2>
               <RefreshButton />
           </div>
 
           {/* Travel history table component */}
           <div id="list_requests">
-            <Table columns={columnsSchema} data={dataWithActions} itemsPerPage={5} />
+            <Table columns={COLUMNS_SCHEMA} data={dataWithActions} itemsPerPage={5} />
           </div>
+          <p className="block sm:hidden text-center text-gray-500 text-[10px] mt-2 italic">
+            Desliza hacia los lados para ver toda la información
+          </p>
         </div>
-      </Tutorial>
+      </div>
+    </Tutorial>
     </>
   );
 };
 
 export default Historial;
+
+/*
+ * Modification History:
+ *
+ * - 2026-02-26 | Diego Flores| Standardized documentation,error handling, and constant naming conventions.
+ * - 2026-04-09 | Fabrizio | Cleaned up container structure to support native table scrolling and consistent layout.
+ */

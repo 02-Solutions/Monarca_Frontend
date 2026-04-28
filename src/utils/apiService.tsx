@@ -4,7 +4,7 @@ import axios, { AxiosRequestConfig } from "axios";
 
 // Configuración de la instancia de Axios
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL,
+  baseURL: import.meta.env.VITE_API_URL || "http://localhost:3000",
   timeout: 5000,
   headers: {
     "Content-Type": "application/json",
@@ -17,7 +17,11 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response) {
-      console.error("Error en la respuesta de la API:", error.response);
+      // console.error("Error en la respuesta de la API:", error.response);
+      console.log("STATUS:", error?.response?.status);
+      console.log("DATA:", error?.response?.data); // <- CLAVE
+      console.log("MESSAGE:", error?.response?.data?.message);
+      throw error;
       if (error.response.status === 401) {
         // Lógica de refresco de token o redirección al login
       }
